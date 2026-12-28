@@ -380,7 +380,7 @@ document.addEventListener("click",e=>{
  if(id==="bRedo")return redo_();
  if(id==="bRegen")return regen();
  if(id==="bSet")return form(cur(),false);
- const pic=t.closest(".row.a .av");if(pic)return zoom(pic);
+ const pic=t.closest(".row.a .av");if(pic)return cur().stories.length?openStory(cur()):zoom(pic);
  if(t.closest("#hAv")&&cur().stories.length)return openStory(cur());
  if(t.closest("#hAv")||t.closest("#pAv")){const c=cur();imgTarget=(a,r)=>{c.avatar=a;c.avr=r||1;save();refresh()};return $("#fImg").click()}
  if(id==="bSend")return send();
