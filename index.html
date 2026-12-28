@@ -147,8 +147,8 @@ function renderMain(){
    const e=edit===i;
    const body=e?`<textarea class="ed" id="edT" rows="3">${esc(m.t)}</textarea><div class="acts"><button id="edOk">Enregistrer</button><button id="edNo">Annuler</button></div>`
     :`<div class="b" data-i="${i}">${fmt(m.t)}</div>${sel===i?`<div class="acts"><button data-a="edit" data-i="${i}">Modifier</button><button data-a="del" data-i="${i}">Supprimer</button>${m.r==="a"?`<button data-a="re" data-i="${i}">Régénérer</button>`:""}</div>`:""}`;
-   return `<div class="row ${m.r}">${m.r==="a"?av(spk(c,m.s),c.avs||34,c.rect):""}<div class="col">${m.r==="a"&&c.group?`<div class="who">${esc(m.s||"")}</div>`:""}${body}</div></div>`}).join("")}
-   ${busy&&busy.c===c?`<div class="row a">${av(spk(c,busy.sp),c.avs||34,c.rect)}<div class="typing" id="typ">${esc(busy.st||"…")} <button id="bStop" style="font-size:12px;padding:0 6px">Annuler</button></div></div>`:""}</div>
+   return `<div class="row ${m.r}" data-who="${esc(spk(c,m.s).name)}">${m.r==="a"?av(spk(c,m.s),c.avs||34,c.rect):""}<div class="col">${m.r==="a"&&c.group?`<div class="who">${esc(m.s||"")}</div>`:""}${body}</div></div>`}).join("")}
+   ${busy&&busy.c===c?`<div class="row a" data-who="${esc(spk(c,busy.sp).name)}">${av(spk(c,busy.sp),c.avs||34,c.rect)}<div class="typing" id="typ">${esc(busy.st||"…")} <button id="bStop" style="font-size:12px;padding:0 6px">Annuler</button></div></div>`:""}</div>
   ${c.group?`<div class="chips">${c.group.map(g=>`<button data-sp="${esc(g.name)}" title="Faire répondre ${esc(g.name)}">↩ ${esc(g.name)}</button>`).join("")}</div>`:""}<div class="bar"><textarea id="inp" rows="1" placeholder="Message…"></textarea><button class="send" id="bSend">Envoyer</button></div>`;
  if(edit>=0)$("#edT").focus({preventScroll:true});
  bas();
@@ -380,7 +380,10 @@ document.addEventListener("click",e=>{
  if(id==="bRedo")return redo_();
  if(id==="bRegen")return regen();
  if(id==="bSet")return form(cur(),false);
- const pic=t.closest(".row.a .av");if(pic)return cur().stories.length?openStory(cur()):zoom(pic);
+ const pic=t.closest(".row.a .av");if(pic){const c=cur(),n=pic.closest(".row").dataset.who.trim().toLowerCase();
+  /* en groupe : les stories du contact qui porte le nom du participant */
+  const o=c.group?S.convs.find(x=>!x.group&&x.name.trim().toLowerCase()===n&&x.stories.length)||c:c;
+  return o.stories.length?openStory(o):zoom(pic)}
  if(t.closest("#hAv")&&cur().stories.length)return openStory(cur());
  if(t.closest("#hAv")||t.closest("#pAv")){const c=cur();imgTarget=(a,r)=>{c.avatar=a;c.avr=r||1;save();refresh()};return $("#fImg").click()}
  if(id==="bSend")return send();
