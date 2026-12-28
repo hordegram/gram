@@ -264,17 +264,22 @@ function form(c,isNew){
   save();w.remove();refresh()};
 }
 function pickImg(file,cb,story){
- const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{
+ const r=new FileReader(),fail=()=>{if(story)cb(null)};r.onload=()=>{const im=new Image();im.onload=()=>{
   const cv=document.createElement("canvas"),x=cv.getContext("2d");
   if(story){const k=Math.min(1,900/Math.max(im.width,im.height));cv.width=im.width*k;cv.height=im.height*k;x.drawImage(im,0,0,cv.width,cv.height)}
   else{const n=384;cv.width=cv.height=n;x.drawImage(im,0,0,n,n)}
-  cb(cv.toDataURL("image/jpeg",story?0.82:0.9),im.width/im.height)};im.src=r.result};r.readAsDataURL(file)}
+  cb(cv.toDataURL("image/jpeg",story?0.82:0.9),im.width/im.height)};im.onerror=fail;im.src=r.result};r.onerror=fail;r.readAsDataURL(file)}
 
 /* stories */
 let sv=null;
 function addStory(o){
- const cb=img=>{const cap=prompt("Légende (optionnelle) :","")||"";o.stories.push({img,cap,t:Date.now(),seen:o===S.mine});save();refresh()};
- cb.story=true;imgTarget=cb;$("#fImg").click()}
+ const inp=document.createElement("input");inp.type="file";inp.accept="image/*";inp.multiple=true;
+ inp.onchange=async()=>{
+  for(const file of [...inp.files]){ /* une par une, pour garder l'ordre */
+   const img=await new Promise(ok=>pickImg(file,ok,true));
+   if(img)o.stories.push({img,cap:"",t:Date.now(),seen:o===S.mine})}
+  save();refresh()};
+ inp.click()}
 function openStory(o){const k=o.stories.findIndex(x=>!x.seen);sv={o,i:k<0?0:k};showStory()}
 function closeStory(){if(sv)clearTimeout(sv.tm);sv=null;const w=$("#sv");if(w)w.remove();refresh()}
 function showStory(){
@@ -397,7 +402,7 @@ document.addEventListener("keydown",e=>{if(e.target.id==="svIn"&&e.key==="Enter"
 document.addEventListener("focusin",e=>{if(e.target.id==="inp")bas()});
 document.addEventListener("input",e=>{if(e.target.id==="inp")bas()});
 $("#fJson").onchange=e=>{if(e.target.files[0])imp(e.target.files[0]);e.target.value=""};
-$("#fImg").onchange=e=>{if(e.target.files[0]&&imgTarget)pickImg(e.target.files[0],imgTarget,imgTarget.story);e.target.value=""};
+$("#fImg").onchange=e=>{if(e.target.files[0]&&imgTarget)pickImg(e.target.files[0],imgTarget);e.target.value=""};
 
 load().then(s=>{if(s&&s.convs)S=Object.assign(S,s);S.convs.forEach(c=>{c.stories=c.stories||[];for(const k in D)if(c[k]===undefined)c[k]=D[k]});S.cur=null;refresh()});
 </script><script>
