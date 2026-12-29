@@ -141,7 +141,7 @@ function bas(){const f=()=>{const m=$("#msgs");if(m)m.scrollTop=m.scrollHeight};
 function renderMain(){
  const c=cur(),M=$("#main");
  if(!c){M.innerHTML=`<div class="empty">Choisis une conversation<br>ou crée-en une avec ✎</div>`;return}
- M.innerHTML=`<div class="hd"><button class="back" id="bBack">‹</button><div id="hAv" style="cursor:pointer" title="Voir la story / changer la photo">${ring(c,52)}</div><div class="t"><b>${esc(c.name)}</b><small>${busy&&busy.c===c?"Typing...":(c.group?esc(c.group.map(g=>g.name).join(", ")):esc(c.lastModel?c.lastModel.split("/").pop():"AI Horde"))}</small></div>
+ M.innerHTML=`<div class="hd"><button class="back" id="bBack">‹</button><div id="hAv" style="cursor:pointer" title="Voir la story / changer la photo">${ring(c,52)}</div><div class="t"><b>${esc(c.name)}</b><small>${busy&&busy.c===c?"Typing...":(c.group?esc(c.group.map(g=>g.name).join(", ")):"AI Horde")}</small></div>
   ${c.group?"":`<button id="bStory" title="Ajouter une story">⊕</button>`}<button id="bUndo" title="Annuler le dernier message">↶</button><button id="bRedo" title="Rétablir">↷</button><button id="bRegen" title="Régénérer la réponse">↻</button><button id="bSet" title="Réglages">⚙</button></div>
   <div class="msgs" id="msgs"><div class="prof"><div id="pAv" style="cursor:pointer" title="Changer la photo">${av(c,96)}</div><b>${esc(c.name)}</b><small>${c.group?esc(c.group.map(g=>g.name).join(", ")):"AI Horde"}</small></div>${c.msgs.length?"":`<div class="empty">Écris le premier message.</div>`}${c.msgs.map((m,i)=>{
    const e=edit===i;
@@ -216,7 +216,7 @@ async function gen(sp){
    if(s.done){
     const t=clean(c,s.generations&&s.generations[0]?s.generations[0].text:"",sp);
     if(!t){busy=null;refresh();alert("Réponse vide : réessaie avec ↻.");return}
-    if(t)c.msgs.push(c.group?{r:"a",t,s:sp}:{r:"a",t});c.t=Date.now();redo[c.id]=[];c.lastModel=s.generations[0].model;busy=null;save();refresh();return}
+    if(t)c.msgs.push(c.group?{r:"a",t,s:sp}:{r:"a",t});c.t=Date.now();redo[c.id]=[];busy=null;save();refresh();return}
   }
  }catch(e){busy=null;refresh();alert("Erreur : "+e.message)}
 }
