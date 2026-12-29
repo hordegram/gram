@@ -141,7 +141,7 @@ function bas(){const f=()=>{const m=$("#msgs");if(m)m.scrollTop=m.scrollHeight};
 function renderMain(){
  const c=cur(),M=$("#main");
  if(!c){M.innerHTML=`<div class="empty">Choisis une conversation<br>ou crée-en une avec ✎</div>`;return}
- M.innerHTML=`<div class="hd"><button class="back" id="bBack">‹</button><div id="hAv" style="cursor:pointer" title="Voir la story / changer la photo">${ring(c,52)}</div><div class="t"><b>${esc(c.name)}</b><small>${busy&&busy.c===c?"Typing...":(c.group?esc(c.group.map(g=>g.name).join(", ")):"AI Horde")}</small></div>
+ M.innerHTML=`<div class="hd"><button class="back" id="bBack">‹</button><div id="hAv" style="cursor:pointer" title="Voir la story / changer la photo">${ring(c,52)}</div><div class="t"><b>${esc(c.name)}</b><small>${busy&&busy.c===c?"Typing...":(c.group?esc(c.group.map(g=>g.name).join(", ")):esc(c.lastModel?c.lastModel.split("/").pop():"AI Horde"))}</small></div>
   ${c.group?"":`<button id="bStory" title="Ajouter une story">⊕</button>`}<button id="bUndo" title="Annuler le dernier message">↶</button><button id="bRedo" title="Rétablir">↷</button><button id="bRegen" title="Régénérer la réponse">↻</button><button id="bSet" title="Réglages">⚙</button></div>
   <div class="msgs" id="msgs"><div class="prof"><div id="pAv" style="cursor:pointer" title="Changer la photo">${av(c,96)}</div><b>${esc(c.name)}</b><small>${c.group?esc(c.group.map(g=>g.name).join(", ")):"AI Horde"}</small></div>${c.msgs.length?"":`<div class="empty">Écris le premier message.</div>`}${c.msgs.map((m,i)=>{
    const e=edit===i;
@@ -184,12 +184,30 @@ function clean(c,raw,sp){sp=sp||c.name;
  if(k>=0)t=t.slice(0,k);
  const k2=t.indexOf(c.me+":");if(k2>0)t=t.slice(0,k2);
  t=t.trim();return c.trim?trimSent(t):t}
+/* choix automatique : modèles de roleplay préférés, à ajuster librement (le premier groupe est le meilleur) */
+const PREF=[/cydonia|meromero|rpbizkit|gemma-4-31b-it-heretic|skyfall|anubis|behemoth|valkyrie/i,
+ /rocinante|magnum|angelic_eclipse|glm-steam|goliath/i,
+ /stheno|lunaris|lumimaid|super-nova-rp|mag-?mell|unslop/i];
+const AVOID=/coder|embed|guard|debug|270m/i;
+let mList=null,mAt=0;
+async function bestModels(){
+ try{
+  if(!mList||Date.now()-mAt>12e4){mList=await(await fetch(API+"/status/models?type=text")).json();mAt=Date.now()}
+  const size=m=>+(m.name.split("/").pop().match(/(\d+(?:\.\d+)?)b(?![a-z])/i)||[])[1]||0;
+  const tier=m=>PREF.findIndex(r=>r.test(m.name));
+  const score=m=>{const i=tier(m);return(i<0?0:[100,70,50][i])+Math.min(size(m)||8,70)/4-Math.min((+m.eta||0)/10,20)};
+  const ok=mList.filter(m=>m.count>0&&!AVOID.test(m.name)&&!(size(m)&&size(m)<8));
+  const rp=ok.filter(m=>tier(m)>=0); /* les autres ne servent que si aucun modèle préféré n'est en ligne */
+  return(rp.length?rp:ok).sort((a,b)=>score(b)-score(a)).slice(0,5).map(m=>m.name)
+ }catch(e){return[]} /* liste indisponible : n'importe quel modèle */
+}
 async function gen(sp){
  const c=cur();if(!c||busy)return;
  sp=sp||pickSpeaker(c);busy={c,st:"Typing...",sp};renderMain();
  const H={"Content-Type":"application/json",apikey:S.key||"0000000000","Client-Agent":"horde-dm:1.0:anon"};
  try{
-  const r=await fetch(API+"/generate/text/async",{method:"POST",headers:H,body:JSON.stringify(Object.assign({prompt:prompt_(c,sp),params:{n:1,max_context_length:c.ctx,max_length:c.len,temperature:c.temp,top_p:c.top_p,top_k:c.top_k,top_a:c.top_a,typical:c.typ,tfs:c.tfs,rep_pen:c.rep,rep_pen_range:c.rpr,rep_pen_slope:c.rps,sampler_order:c.so,stop_sequence:[`\n${c.me}:`,`${c.me}:`,...speakers(c).filter(n=>!c.group||n!==sp).map(n=>`\n${n}:`)]}},c.model?{models:[c.model]}:{}))});
+  const own=busy,models=c.model?[c.model]:await bestModels();if(busy!==own)return;
+  const r=await fetch(API+"/generate/text/async",{method:"POST",headers:H,body:JSON.stringify(Object.assign({prompt:prompt_(c,sp),params:{n:1,max_context_length:c.ctx,max_length:c.len,temperature:c.temp,top_p:c.top_p,top_k:c.top_k,top_a:c.top_a,typical:c.typ,tfs:c.tfs,rep_pen:c.rep,rep_pen_range:c.rpr,rep_pen_slope:c.rps,sampler_order:c.so,stop_sequence:[`\n${c.me}:`,`${c.me}:`,...speakers(c).filter(n=>!c.group||n!==sp).map(n=>`\n${n}:`)]}},models.length?{models}:{}))});
   const j=await r.json();if(!j.id)throw new Error(j.message||"Requête refusée par Horde");
   busy.id=j.id;
   while(busy&&busy.id===j.id){
@@ -198,7 +216,7 @@ async function gen(sp){
    if(s.done){
     const t=clean(c,s.generations&&s.generations[0]?s.generations[0].text:"",sp);
     if(!t){busy=null;refresh();alert("Réponse vide : réessaie avec ↻.");return}
-    if(t)c.msgs.push(c.group?{r:"a",t,s:sp}:{r:"a",t});c.t=Date.now();redo[c.id]=[];busy=null;save();refresh();return}
+    if(t)c.msgs.push(c.group?{r:"a",t,s:sp}:{r:"a",t});c.t=Date.now();redo[c.id]=[];c.lastModel=s.generations[0].model;busy=null;save();refresh();return}
   }
  }catch(e){busy=null;refresh();alert("Erreur : "+e.message)}
 }
@@ -230,7 +248,7 @@ function form(c,isNew){
  <div class="g3"><div><label>Longueur</label><input id="fLen" type="number" min="16" max="512" value="${c.len}"></div><div><label>Température</label><input id="fTemp" type="number" step="0.05" min="0.1" max="2" value="${c.temp}"></div><div><label>Contexte</label><input id="fCtx" type="number" step="256" min="512" max="8192" value="${c.ctx}"></div></div>
  <div class="g3"><div><label>Top P</label><input id="fTp" type="number" step="0.01" min="0" max="1" value="${c.top_p}"></div><div><label>Top K</label><input id="fTk" type="number" min="0" max="300" value="${c.top_k}"></div><div><label>Rep. penalty</label><input id="fRp" type="number" step="0.01" min="1" max="2" value="${c.rep}"></div></div>
  <div class="g3"><div><label>Rep. range</label><input id="fRr" type="number" step="10" min="0" max="2048" value="${c.rpr}"></div><div style="grid-column:span 2;display:flex;align-items:flex-end"><label style="display:flex;gap:8px;align-items:center;color:var(--tx)"><input id="fTrim" type="checkbox" style="width:auto" ${c.trim?"checked":""}>Couper les phrases incomplètes</label></div></div>
- <label>Modèle Horde (le choix du modèle change beaucoup la cohérence)</label><div style="display:flex;gap:8px"><select id="fModel"><option value="">Automatique (tous)</option>${c.model?`<option value="${esc(c.model)}" selected>${esc(c.model)}</option>`:""}</select><button id="fLoad">Charger la liste</button></div>
+ <label>Modèle Horde (le choix du modèle change beaucoup la cohérence)</label><div style="display:flex;gap:8px"><select id="fModel"><option value="">Automatique (meilleurs pour le roleplay)</option>${c.model?`<option value="${esc(c.model)}" selected>${esc(c.model)}</option>`:""}</select><button id="fLoad">Charger la liste</button></div>
  <div class="g3"><div><label>Ratio avatar (L/H)</label><input id="fAvr" type="number" step="0.01" min="0.3" max="3" value="${(c.avr||1).toFixed(2)}"></div><div style="grid-column:span 2;display:flex;align-items:flex-end"><label style="display:flex;gap:8px;align-items:center;color:var(--tx)"><input id="fRect" type="checkbox" style="width:auto" ${c.rect?"checked":""}>Avatars des messages en rectangle (style Kobold)</label></div></div>
  <label>Taille de l’avatar dans les messages : <span id="fAvV">${c.avs||34}</span> px</label><input id="fAvs" type="range" min="20" max="90" value="${c.avs||34}">
  <div class="fl">${isNew?"":`<button id="fExp">Exporter</button><button id="fExpK">Exporter (Kobold Lite)</button><button class="dng" id="fDel">Supprimer</button>`}<button id="fCancel">Fermer</button><button class="pri" id="fOk">${isNew?"Créer":"Enregistrer"}</button></div></div>`;
@@ -240,7 +258,7 @@ function form(c,isNew){
  q("#fNoPic").onclick=()=>{c.avatar=null;c.avr=1;q("#fAv").innerHTML=av(c,80)};
  q("#fLoad").onclick=async()=>{const b=q("#fLoad"),sel=q("#fModel"),cur=sel.value;b.textContent="…";
   try{const L=await(await fetch(API+"/status/models?type=text")).json();L.sort((a,b2)=>b2.count-a.count);
-   sel.innerHTML=`<option value="">Automatique (tous)</option>`+(cur&&!L.some(m=>m.name===cur)?`<option value="${esc(cur)}">${esc(cur)}</option>`:"")+L.map(m=>`<option value="${esc(m.name)}">${esc(m.name)} · ${m.count} worker${m.count>1?"s":""}</option>`).join("");sel.value=cur}
+   sel.innerHTML=`<option value="">Automatique (meilleurs pour le roleplay)</option>`+(cur&&!L.some(m=>m.name===cur)?`<option value="${esc(cur)}">${esc(cur)}</option>`:"")+L.map(m=>`<option value="${esc(m.name)}">${esc(m.name)} · ${m.count} worker${m.count>1?"s":""}</option>`).join("");sel.value=cur}
   catch(e){alert("Impossible de charger la liste : "+e.message)}b.textContent="Charger la liste"};
  if(c.group){const mem=q("#fMem");
   const sync=()=>mem.querySelectorAll(".mrow").forEach((r,i)=>{c.group[i].name=r.querySelector(".mn").value;c.group[i].persona=r.querySelector(".mp").value});gsync=sync;
