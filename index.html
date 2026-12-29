@@ -446,6 +446,14 @@ const b64=blob=>new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(r.resu
 const gh=(cfg,path,opt={},accept="application/vnd.github+json")=>fetch("https://api.github.com/repos/"+cfg.repo+path,{...opt,cache:"no-store",headers:{Authorization:"Bearer "+cfg.token,Accept:accept}});
 const fail=r=>{throw new Error("GitHub a répondu "+r.status+(r.status===401?" : jeton invalide ou expiré":r.status===403?" : le jeton n'a pas le droit d'écriture, ou trop de requêtes":r.status===409||r.status===422?" : le fichier a changé entre-temps, réessaie":""))};
 
+/* réseau capricieux : jusqu'à 3 essais (lectures seulement) */
+async function retry(fn){for(let i=0;;i++)try{return await fn(i)}catch(e){if(i>=2)throw e;await sleep(1000*(i+1))}}
+/* télécharge le fichier ; si la version brute arrive tronquée, on passe par la version base64 */
+const download=(cfg,sha)=>retry(async i=>{
+ const r=await gh(cfg,"/git/blobs/"+sha,{},i?"application/vnd.github+json":"application/vnd.github.raw+json");if(!r.ok)fail(r);
+ if(!i)return r.arrayBuffer();
+ return Uint8Array.from(atob((await r.json()).content.replace(/\s/g,"")),x=>x.charCodeAt(0)).buffer});
+
 async function remoteSha(cfg){const r=await gh(cfg,"/contents/"+FILE);
  if(r.ok)return (await r.json()).sha;
  if(r.status!==404)fail(r);
@@ -472,12 +480,11 @@ async function sync(manual){
   let cfg=await kv("syncCfg");
   if(!cfg){if(!manual)return;cfg=await setup();if(!cfg)return}
   btn.textContent="⏳";
-  const meta=await kv("syncMeta")||{},sha=await remoteSha(cfg),before=snap(),h=await hash(before);
+  const meta=await kv("syncMeta")||{},sha=await retry(()=>remoteSha(cfg)),before=snap(),h=await hash(before);
   if(!sha)await push(cfg,null);
   else if(sha===meta.sha){if(h!==meta.h)await push(cfg,sha)}
   else{
-   const r=await gh(cfg,"/git/blobs/"+sha,{},"application/vnd.github.raw+json");if(!r.ok)fail(r);
-   const data=JSON.parse(await decrypt(await r.arrayBuffer(),cfg.pwd)),text=norm(data),rh=await hash(text);
+   const data=JSON.parse(await decrypt(await download(cfg,sha),cfg.pwd)),text=norm(data),rh=await hash(text);
    if(snap()!==before||busy||document.querySelector(".modal,.sv"))return; /* tu es en train de modifier : on réessaiera */
    const empty=!S.convs.length&&!S.key&&!S.mine.stories.length;
    let take=empty||h===meta.h;
